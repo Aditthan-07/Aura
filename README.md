@@ -1,5 +1,7 @@
 # Aura
 
+[![Aura CI](https://github.com/Aditthan-07/Aura/actions/workflows/ci.yml/badge.svg)](https://github.com/Aditthan-07/Aura/actions/workflows/ci.yml)
+
 Aura is a mobile habit and productivity tracking application designed to help individuals structure their daily workflow, maintain consistent routines, and track time-sensitive commitments. Built with React Native and Expo, Aura emphasizes a clean, distraction-free user experience, robust offline persistence, and automated proactive reminders.
 
 ---
@@ -110,6 +112,11 @@ All user records are persisted directly on the client device using `@react-nativ
   npx expo start --web
   ```
   Access the mobile preview at `http://localhost:8081`.
+
+- **Unit Tests:**
+  ```bash
+  npm test
+  ```
 
 ---
 
