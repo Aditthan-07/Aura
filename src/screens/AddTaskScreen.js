@@ -13,18 +13,18 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { addTask } from '../services/storage';
-import { scheduleTaskReminder } from '../services/notifications';
+import { addTask, formatLocalDateISO } from '../services/storage';
+import { parseTaskDateTime, scheduleTaskReminder } from '../services/notifications';
 
 export default function AddTaskScreen() {
   const navigation = useNavigation();
 
-  // Helper date calculations
-  const getTodayISO = () => new Date().toISOString().split('T')[0];
+  // Helper date calculations using local calendar date
+  const getTodayISO = () => formatLocalDateISO();
   const getTomorrowISO = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
+    return formatLocalDateISO(d);
   };
 
   const [title, setTitle] = useState('');
@@ -42,8 +42,13 @@ export default function AddTaskScreen() {
       return;
     }
 
-    setIsSubmitting(true);
     const finalTime = customTime.trim() ? customTime.trim() : selectedTime;
+    if (customTime.trim() && !parseTaskDateTime(selectedDate, finalTime)) {
+      Alert.alert('Invalid Time', 'Please enter time as HH:MM AM/PM or 24-hour HH:MM.');
+      return;
+    }
+
+    setIsSubmitting(true);
 
     try {
       // 1. Calculate and queue OS-level local notification 30 minutes prior
