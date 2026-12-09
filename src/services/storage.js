@@ -1,6 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEY = '@aura_tasks_v1';
+const VALID_PRIORITIES = new Set(['high', 'medium', 'low']);
+
+/**
+ * Format a Date object as local YYYY-MM-DD (avoids UTC midnight day shifts).
+ * @param {Date} [dateObj]
+ * @returns {string}
+ */
+export const formatLocalDateISO = (dateObj = new Date()) => {
+  const year = dateObj.getFullYear();
+  const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const day = String(dateObj.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 /**
  * Retrieve all tasks from local storage
@@ -9,7 +22,8 @@ const STORAGE_KEY = '@aura_tasks_v1';
 export const getTasks = async () => {
   try {
     const jsonValue = await AsyncStorage.getItem(STORAGE_KEY);
-    return jsonValue != null ? JSON.parse(jsonValue) : [];
+    const parsed = jsonValue != null ? JSON.parse(jsonValue) : [];
+    return Array.isArray(parsed) ? parsed : [];
   } catch (e) {
     console.error('Error reading tasks from storage:', e);
     return [];
@@ -21,6 +35,9 @@ export const getTasks = async () => {
  * @param {Array} tasks 
  */
 export const saveTasks = async (tasks) => {
+  if (!Array.isArray(tasks)) {
+    throw new TypeError('tasks must be an array');
+  }
   try {
     const jsonValue = JSON.stringify(tasks);
     await AsyncStorage.setItem(STORAGE_KEY, jsonValue);
@@ -35,13 +52,19 @@ export const saveTasks = async (tasks) => {
  * @returns {Promise<Object>} The created task object
  */
 export const addTask = async ({ title, date, time, priority = 'medium', notificationId = null }) => {
+  const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  if (!cleanTitle) {
+    throw new Error('Task title cannot be empty');
+  }
+  const normalizedPriority = VALID_PRIORITIES.has(priority) ? priority : 'medium';
+
   const tasks = await getTasks();
   const newTask = {
     id: Date.now().toString() + '_' + Math.random().toString(36).substring(2, 7),
-    title: title.trim(),
-    date: date || new Date().toISOString().split('T')[0],
+    title: cleanTitle,
+    date: date || formatLocalDateISO(),
     time: time || '12:00 PM',
-    priority: priority || 'medium', // 'high' | 'medium' | 'low'
+    priority: normalizedPriority, // 'high' | 'medium' | 'low'
     status: 'pending', // 'pending' | 'completed'
     notificationId,
     createdAt: new Date().toISOString(),
@@ -78,6 +101,7 @@ export const toggleTaskStatus = async (id) => {
       return {
         ...t,
         status: nextStatus,
+        notificationId: nextStatus === 'completed' ? t.notificationId : null,
         completedAt: nextStatus === 'completed' ? new Date().toISOString() : null,
       };
     }
