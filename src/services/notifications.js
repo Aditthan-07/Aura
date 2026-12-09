@@ -49,25 +49,36 @@ export const registerForPushNotificationsAsync = async () => {
   }
 };
 
+export const REMINDER_LEAD_MS = 30 * 60 * 1000;
+
 /**
- * Parse a date string (YYYY-MM-DD) and time string (e.g. '06:00 PM', '14:00') into a Date object
+ * Parse a date string (YYYY-MM-DD) and time string (e.g. '06:00 PM', '14:00') into a Date object.
+ * Rejects malformed dates, calendar rollovers (e.g. Feb 31), and out-of-range times.
  * @param {string} dateStr 
  * @param {string} timeStr 
  * @returns {Date|null}
  */
 export const parseTaskDateTime = (dateStr, timeStr) => {
   try {
-    const [year, month, day] = dateStr.split('-').map(Number);
+    if (!dateStr || typeof dateStr !== 'string') return null;
+    const dateMatch = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!dateMatch) return null;
+
+    const year = parseInt(dateMatch[1], 10);
+    const month = parseInt(dateMatch[2], 10);
+    const day = parseInt(dateMatch[3], 10);
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+
     const cleanTime = (timeStr || '12:00 PM').trim().toUpperCase();
+    let hours;
+    let minutes;
 
-    let hours = 12;
-    let minutes = 0;
-
-    // Check AM/PM format
-    const ampmMatch = cleanTime.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/);
+    // Check AM/PM format (strict anchored match)
+    const ampmMatch = cleanTime.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/);
     if (ampmMatch) {
       let h = parseInt(ampmMatch[1], 10);
       const m = ampmMatch[2] ? parseInt(ampmMatch[2], 10) : 0;
+      if (h < 1 || h > 12 || m < 0 || m > 59) return null;
       const isPM = ampmMatch[3] === 'PM';
 
       if (isPM && h < 12) h += 12;
@@ -77,19 +88,42 @@ export const parseTaskDateTime = (dateStr, timeStr) => {
       minutes = m;
     } else {
       // Check 24-hour format (e.g. 14:00)
-      const h24Match = cleanTime.match(/(\d{1,2}):(\d{2})/);
-      if (h24Match) {
-        hours = parseInt(h24Match[1], 10);
-        minutes = parseInt(h24Match[2], 10);
-      }
+      const h24Match = cleanTime.match(/^(\d{1,2}):(\d{2})$/);
+      if (!h24Match) return null;
+      hours = parseInt(h24Match[1], 10);
+      minutes = parseInt(h24Match[2], 10);
+      if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return null;
     }
 
     const scheduledDate = new Date(year, month - 1, day, hours, minutes, 0);
-    return isNaN(scheduledDate.getTime()) ? null : scheduledDate;
+    if (
+      isNaN(scheduledDate.getTime()) ||
+      scheduledDate.getFullYear() !== year ||
+      scheduledDate.getMonth() !== month - 1 ||
+      scheduledDate.getDate() !== day
+    ) {
+      return null;
+    }
+    return scheduledDate;
   } catch (e) {
     console.warn('Error parsing datetime:', e);
     return null;
   }
+};
+
+/**
+ * Compute reminder trigger timestamp 30 minutes prior, or null if invalid/in the past.
+ * @param {string} dateStr
+ * @param {string} timeStr
+ * @param {Date} [now]
+ * @returns {Date|null}
+ */
+export const getReminderTriggerTime = (dateStr, timeStr, now = new Date()) => {
+  const scheduledDateTime = parseTaskDateTime(dateStr, timeStr);
+  if (!scheduledDateTime) return null;
+
+  const triggerTime = new Date(scheduledDateTime.getTime() - REMINDER_LEAD_MS);
+  return triggerTime > now ? triggerTime : null;
 };
 
 /**
@@ -104,16 +138,9 @@ export const scheduleTaskReminder = async (task) => {
   }
 
   try {
-    const scheduledDateTime = parseTaskDateTime(task.date, task.time);
-    if (!scheduledDateTime) return null;
-
-    // Calculate 30 minutes prior to scheduled time
-    const triggerTime = new Date(scheduledDateTime.getTime() - 30 * 60 * 1000);
-    const now = new Date();
-
-    // Only schedule if the trigger time is in the future
-    if (triggerTime <= now) {
-      console.log('Reminder time is in the past; skipping schedule.');
+    const triggerTime = getReminderTriggerTime(task.date, task.time);
+    if (!triggerTime) {
+      console.log('Reminder time is invalid or in the past; skipping schedule.');
       return null;
     }
 
